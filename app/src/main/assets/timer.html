@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تایمر مدیتیشن</title>
+  <style>
+    body { margin:0; font-family:sans-serif; background:#0b0d12; color:#f3f4f6; padding:18px; transition: background 0.3s ease; }
+    .top { display:flex; justify-content:space-between; align-items:center; }
+    .badge { background:#181c24; padding:6px 12px; border-radius:999px; font-size:13px; }
+    .bell { width:84px; height:84px; margin:22px auto 10px; border-radius:50%; border:2px solid #2563eb; display:flex; align-items:center; justify-content:center; font-size:38px; }
+    .clock { text-align:center; font-size:58px; font-weight:700; letter-spacing:2px; }
+    .status { text-align:center; color:#9ca3af; margin:6px 0 18px; }
+    button { width:100%; border:0; border-radius:12px; padding:14px; font-size:16px; font-weight:700; cursor:pointer; }
+    .primary { background:#3b82f6; color:#fff; margin-bottom:10px; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px; }
+    .secondary { background:#171a21; color:#e5e7eb; }
+    .presets { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:18px; }
+    .preset { background:#151820; color:#d1d5db; padding:10px; font-size:13px; border-radius:10px; }
+    .section-title { font-size:14px; color:#9ca3af; margin:16px 0 8px; font-weight:600; }
+    .phase { background:#14171f; border-radius:14px; padding:12px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .inputs { display:flex; gap:8px; align-items:center; }
+    .unit-label { font-size:11px; color:#9ca3af; }
+    input[type="number"] { width:58px; background:#0c0f16; color:#fff; border:1px solid #2a303c; border-radius:8px; padding:6px; text-align:center; }
+    input[type="color"] { width:44px; height:36px; border:1px solid #2a303c; border-radius:8px; background:transparent; padding:2px; }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <div>دورهای کامل: <span id="cycles">0</span></div>
+    <div class="badge" id="phaseName">فاز فعالیت</div>
+  </div>
+  <div class="bell">🔔</div>
+  <div class="clock" id="clock">22:00</div>
+  <div class="status" id="status">آماده</div>
+  <button class="primary" id="toggleBtn">شروع</button>
+  <div class="row">
+    <button class="secondary" id="skipBtn">پرش به فاز بعد</button>
+    <button class="secondary" id="resetBtn">بازنشانی</button>
+  </div>
+  <div class="presets">
+    <button class="preset" onclick="setPreset([[20,0],[2,0],[0,30]])">۲۰د / ۲د / ۳۰ث</button>
+    <button class="preset" onclick="setPreset([[25,0],[5,0],[0,45]])">۲۵د / ۵د / ۴۵ث</button>
+    <button class="preset" onclick="setPreset([[30,0],[3,0],[0,30]])">۳۰د / ۳د / ۳۰ث</button>
+    <button class="preset" onclick="setPreset([[0,10],[0,5],[0,5]])">تست (۱۰ ثانیه)</button>
+  </div>
+
+  <!-- بخش اول: تنظیمات زمان‌ها در بالا -->
+  <div class="section-title">تنظیم زمان (دقیقه و ثانیه) برای هر فاز:</div>
+  <div id="timesBox"></div>
+
+  <!-- بخش دوم: تنظیمات رنگ صفحه در پایین -->
+  <div class="section-title">تنظیم رنگ پس‌زمینه برای هر فاز:</div>
+  <div id="colorsBox"></div>
+
+  <script>
+    const names = ["۱. فعالیت", "۲. مدیتیشن", "۳. خروج آرام"];
+    let phases = [
+      { m: 22, s: 0, color: "#0b0d12" },
+      { m: 3,  s: 0, color: "#0b1320" },
+      { m: 0,  s: 50, color: "#14101f" }
+    ];
+    let idx = 0, left = 22 * 60, running = false, cycles = 0, timer = null;
+
+    function renderSettings() {
+      const timesBox = document.getElementById("timesBox");
+      const colorsBox = document.getElementById("colorsBox");
+      timesBox.innerHTML = "";
+      colorsBox.innerHTML = "";
+
+      phases.forEach((p, i) => {
+        // ردیف تنظیم زمان
+        const timeDiv = document.createElement("div");
+        timeDiv.className = "phase";
+        timeDiv.innerHTML = `<strong>${names[i]}</strong>
+          <div class="inputs">
+            <span class="unit-label">دقیقه</span>
+            <input type="number" min="0" value="${p.m}" onchange="phases[${i}].m=+this.value; if(idx===${i}&&!running)resetClock()">
+            <span class="unit-label">ثانیه</span>
+            <input type="number" min="0" max="59" value="${p.s}" onchange="phases[${i}].s=+this.value; if(idx===${i}&&!running)resetClock()">
+          </div>`;
+        timesBox.appendChild(timeDiv);
+
+        // ردیف تنظیم رنگ (پایین)
+        const colorDiv = document.createElement("div");
+        colorDiv.className = "phase";
+        colorDiv.innerHTML = `<strong>${names[i]}</strong>
+          <div class="inputs">
+            <span class="unit-label">رنگ</span>
+            <input type="color" value="${p.color}" onchange="phases[${i}].color=this.value; if(idx===${i})document.body.style.background=this.value">
+          </div>`;
+        colorsBox.appendChild(colorDiv);
+      });
+    }
+
+    function fmt(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function syncUI() {
+      document.getElementById("clock").textContent = fmt(left);
+      document.getElementById("phaseName").textContent = names[idx];
+      document.getElementById("cycles").textContent = cycles;
+      document.getElementById("toggleBtn").textContent = running ? "توقف موقت" : "شروع";
+      document.getElementById("status").textContent = running ? "در حال فعالیت..." : "متوقف";
+      document.body.style.background = phases[idx].color;
+    }
+
+    function resetClock() {
+      left = Math.max(1, phases[idx].m * 60 + phases[idx].s);
+      syncUI();
+    }
+
+    function nextPhase(countCycle = false) {
+      if (countCycle && idx === 2) cycles++;
+      idx = (idx + 1) % 3;
+      resetClock();
+      if (window.AndroidBridge && window.AndroidBridge.onPhaseChange) {
+        window.AndroidBridge.onPhaseChange(names[idx]);
+      }
+    }
+
+    function setPreset(arr) {
+      running = false; clearInterval(timer); idx = 0;
+      arr.forEach(([m, s], i) => { phases[i].m = m; phases[i].s = s; });
+      renderSettings(); resetClock();
+    }
+
+    document.getElementById("toggleBtn").onclick = () => {
+      running = !running;
+      if (running) {
+        if (window.AndroidBridge && window.AndroidBridge.startService) window.AndroidBridge.startService();
+        timer = setInterval(() => {
+          if (left > 1) { left--; syncUI(); }
+          else { nextPhase(true); }
+        }, 1000);
+      } else {
+        clearInterval(timer);
+      }
+      syncUI();
+    };
+
+    document.getElementById("skipBtn").onclick = () => nextPhase(false);
+    document.getElementById("resetBtn").onclick = () => { running = false; clearInterval(timer); idx = 0; resetClock(); };
+
+    renderSettings();
+    resetClock();
+  </script>
+</body>
+</html>
