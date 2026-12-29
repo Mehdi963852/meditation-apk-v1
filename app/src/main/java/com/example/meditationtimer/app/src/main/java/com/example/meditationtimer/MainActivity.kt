@@ -1,17 +1,21 @@
 package com.example.meditationtimer
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
-import android.widget.Button
-import android.widget.LinearLayout
+import android.webkit.JavascriptInterface
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
 
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -19,32 +23,36 @@ class MainActivity : AppCompatActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
         }
 
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(48, 48, 48, 48)
+        val webView = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#0B0D12"))
+            webViewClient = WebViewClient()
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            addJavascriptInterface(Bridge(), "AndroidBridge")
+            loadUrl("file:///android_asset/timer.html")
         }
 
-        val startBtn = Button(this).apply {
-            text = "شروع تایمر ۸ ساعته (۳ فاز)"
-            setOnClickListener {
+        setContentView(webView)
+    }
+
+    inner class Bridge {
+        @JavascriptInterface
+        fun startService() {
+            runOnUiThread {
                 val intent = Intent(this@MainActivity, MeditationTimerService::class.java)
                 ContextCompat.startForegroundService(this@MainActivity, intent)
             }
         }
 
-        val stopBtn = Button(this).apply {
-            text = "توقف تایمر"
-            setOnClickListener {
+        @JavascriptInterface
+        fun onPhaseChange(phaseName: String) {
+            runOnUiThread {
                 val intent = Intent(this@MainActivity, MeditationTimerService::class.java).apply {
-                    action = "STOP"
+                    putExtra("phase_name", phaseName)
                 }
-                startService(intent)
+                ContextCompat.startForegroundService(this@MainActivity, intent)
             }
         }
-
-        layout.addView(startBtn)
-        layout.addView(stopBtn)
-        setContentView(layout)
     }
 }
