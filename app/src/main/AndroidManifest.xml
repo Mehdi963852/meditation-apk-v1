@@ -8,6 +8,7 @@
 
     <application
         android:label="Meditation Timer"
+        android:theme="@style/Theme.AppCompat.Light.NoActionBar"
         android:allowBackup="true">
         <activity
             android:name=".MainActivity"
